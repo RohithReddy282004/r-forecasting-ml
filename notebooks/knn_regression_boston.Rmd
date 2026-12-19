@@ -1,0 +1,67 @@
+---
+title: "DSCI5340_HW2_Munagala"
+author: "Rohith Reddy Munagala"
+date: "2025-06-15"
+output: pdf_document
+---
+
+```{r setup}
+library(caret)
+library(MASS)
+```
+
+## 1
+
+```{r}
+set.seed(100)
+train_indices <-  createDataPartition(Boston$medv, p = 0.75, list = FALSE)
+train_set <- Boston[train_indices, ]
+test_set <- Boston[-train_indices, ]
+
+str(train_set)
+str(test_set)
+```
+
+## 2
+
+```{r}
+set.seed(100)
+norm_values <- preProcess(train_set, method = c("center","scale"))
+train_norm <- predict(norm_values, train_set)
+test_norm <- predict(norm_values, test_set)
+head(train_norm)
+head(test_norm)
+```
+
+```{r}
+set.seed(100)
+trn_ctrl <- trainControl(method ="cv", number = 5)
+model <- train(medv~., data = train_norm, method = "knn",preProcess = c("center","scale"), trControl = trn_ctrl, tuneGrid = expand.grid(k=1:15))
+model$results
+```
+
+## 3
+
+```{r}
+library(ggplot2)
+ggplot(model) + ggtitle("RMSE vs K")
+```
+
+## 4
+
+```{r}
+model$bestTune
+```
+
+As per the plot and the above result, we can say that k = 2 is the optimal value for the data. From the results, k = 2 gives the lowest rmse value which is an indication that 2 is the optimal value of k.
+
+## 5
+
+```{r}
+predictions <- predict(model, test_norm)
+
+optimal_rmse <- RMSE(predictions, test_norm$medv)
+
+optimal_rmse
+```
+
