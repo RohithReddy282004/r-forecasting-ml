@@ -1,0 +1,200 @@
+---
+title: "DSCI5340_HW1_Reddy"
+author: "Rohith Reddy"
+date: "2025-06-01"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r}
+# Load the fpp3 package
+library(fpp3)
+
+# Store the dataset into a variable named can_gas
+can_gas <- canadian_gas
+
+# View the first few rows
+head(can_gas)
+```
+```{r}
+str(can_gas)
+```
+```{r}
+# Check the range of dates
+range(can_gas$Month)
+
+# Check the range of gas Volume
+range(can_gas$Volume, na.rm = TRUE)
+
+# Check for missing values
+sum(is.na(can_gas))
+
+# Check missing values column-wise
+colSums(is.na(can_gas))
+```
+```{r}
+# Q1: Would it be appropriate to apply Box-Cox transformation to these data? Why or why not?
+
+  # Load libraries
+library(fpp3)
+
+# Load the data
+can_gas <- canadian_gas
+
+# Plot the data
+autoplot(can_gas)
+
+# Check variance visually
+can_gas %>% features(Volume, features = c(var, mean))
+```
+Why do we use box cox - to stablize the variance for predictive models or linear models to work better 
+we see that there is variation here, and by using the guerrero method we can find the optimal value of lamda for stabilizing variance.
+```{r}
+# Fit a model and check Box-Cox lambda value
+lambda <- can_gas %>% features(Volume, features = guerrero)
+lambda
+
+```
+```{r}
+
+# Apply Box-Cox transformation using the lambda value
+can_gas <- can_gas %>%
+  mutate(Volume_BoxCox = box_cox(Volume, lambda$guerrero))
+
+# Plot the Box-Cox transformed data
+autoplot(can_gas, Volume_BoxCox) +
+  ggtitle("Box-Cox Transformed Canadian Gas Volume")
+
+# (Optional) Plot side-by-side comparison
+library(patchwork)
+
+p1 <- autoplot(can_gas, Volume) + ggtitle("Original Canadian Gas Volume")
+p2 <- autoplot(can_gas, Volume_BoxCox) + ggtitle("Box-Cox Transformed Gas Volume")
+p1 / p2
+```
+
+From the above we see that even after using the best optimal value , the variance is still visible , this will lead to in accurate forecasts in when we use non roburst models like ARIMA etc. Hence box cox is not a appropriate transformation for this dataset. Further smoothing techniques like log tranformation etc can be explored.
+
+```{r}
+#2. Subset the canadian_gas data and keep observations from March 1995 to February 2005. Plot the data using autoplot(), gg_subseries(), and gg_season(). Is there seasonality in the data? Discuss any patterns related to seasonality.
+# Subset the data for March 1995 to February 2005
+subset_gas <- can_gas %>%
+  filter(Month >= yearmonth("1995 Mar") & Month <= yearmonth("2005 Feb"))
+
+# Check the data
+head(subset_gas)
+tail(subset_gas)
+
+```
+```{r}
+# Plot using gg_subseries()
+gg_subseries(subset_gas, Volume) +
+  ggtitle("Subseries Plot: Canadian Gas (Mar 1995 - Feb 2005)")
+```
+
+```{r}
+
+# Plot using autoplot()
+autoplot(subset_gas, Volume) +
+  ggtitle("Canadian Gas Volume (Mar 1995 - Feb 2005)")
+```
+
+```{r}
+#Q3: Perform an STL decomposition of the data. Plot the seasonal component using gg_season(). Does the seasonal shape change over time? Explain.
+
+# Perform STL decomposition
+stl_model <- subset_gas %>%
+  model(STL(Volume ~ season(window = "periodic")))
+
+# Extract STL components
+stl_components <- components(stl_model)
+# Facet plot by month
+subset_gas %>%
+  mutate(Month_Label = month(Month, label = TRUE),
+         Year = year(Month)) %>%
+  ggplot(aes(x = Year, y = Volume, group = Month_Label)) +
+  geom_line(aes(color = Month_Label)) +
+  facet_wrap(~ Month_Label, ncol = 4) +
+  labs(title = "Canadian Gas Volume by Month (1995–2005)",
+       x = "Year",
+       y = "Gas Volume",
+       color = "Month") +
+  theme_minimal()
+
+```
+
+
+
+```{r}
+subset_gas %>%
+  mutate(Month_Label = month(Month, label = TRUE)) %>%
+  ggplot(aes(x = Month, y = Volume, color = Month_Label)) +
+  geom_line() +
+  labs(title = "Seasonality in Canadian Gas Volume (1995–2005)",
+       x = "Month",
+       y = "Gas Volume",
+       color = "Month") +
+  theme_minimal()
+```
+The autoplot shows clear peaks and troughs repeating each year, indicating a seasonal pattern in gas consumption.
+the gg_subseries plot groups data by months, showing that certain months (e.g., January) consistently have higher gas usage, while others (e.g., febury , september) show lower usage. The gg_season plot visually confirms this seasonality: higher demand in colder months, reflecting heating needs during Canadian winters, and lower demand in warmer months.
+
+```{r}
+```
+
+
+```{r}
+#3 - Perform an STL decomposition of the data. Plot the seasonal component from STL decomposition using gg_season(). Does the seasonal shape change over time? Explain.
+
+# Load required packages
+library(fpp3)
+
+# Subset the data
+subset_gas <- can_gas %>%
+  filter(Month >= yearmonth("1995 Mar") & Month <= yearmonth("2005 Feb"))
+
+# Perform STL decomposition
+stl_model <- subset_gas %>%
+  model(STL(Volume ~ season(window = "periodic")))
+
+# Generate the multi-panel decomposition plot
+stl_model %>%
+  components() %>%
+  autoplot() +
+  labs(title = "STL Decomposition of Gas Consumption (1995–2005)",
+       subtitle = "Volume = trend + season_year + remainder",
+       x = "Time",
+       y = "Value") +
+  theme_minimal()
+```
+No, the seasonal shape does not change significantly over time.The STL decomposition plot shows that the seasonal component (season_year) is stable and consistent throughout the years 1995 to 2005.The peaks in gas consumption occur at the same time each year—typically in winter months (e.g., January, February).The troughs consistently occur in the summer months (e.g., July, August). There are no noticeable changes in the pattern’s shape, amplitude, or timing. This indicates that the seasonality is strong, predictable, and driven by recurring factors—likely related to cold-weather heating needs in Canada.
+
+
+```{r}
+#4 - Plot a seasonally-adjusted series using the results from the model above. Using this plot, explain why the seasonally-adjusted series is different from the original series.
+# Perform STL decomposition
+stl_model <- subset_gas %>%
+  model(STL(Volume ~ season(window = "periodic")))
+
+# Get STL components
+stl_components <- components(stl_model)
+
+# Plot seasonally-adjusted series
+autoplot(stl_components, season_adjust) +
+  labs(title = "Seasonally-Adjusted Gas Consumption (1995–2005)",
+       y = "Seasonally-Adjusted Volume",
+       x = "Time") +
+  theme_minimal()
+
+```
+The seasonally-adjusted series is different from the original gas consumption series because it removes the repeating seasonal patterns, such as higher demand in winter and lower demand in summer. In the original data, these seasonal fluctuations create predictable peaks and troughs that occur at the same time each year, primarily driven by heating needs during colder months. By removing the seasonal component, the seasonally-adjusted series highlights the underlying trend in gas consumption, showing long-term patterns and any irregular events that are not tied to seasonality. For example, in the seasonally-adjusted plot, we observe a gradual increase in gas usage from 1995 to around 2001, followed by a slight decline and stabilization. This adjustment allows for clearer analysis of true changes in gas consumption, revealing shifts in demand that may result from factors other than seasonal weather patterns. In summary, the seasonally-adjusted series provides a clearer picture of the overall trend and irregularities by eliminating the predictable effects of seasonality.
+
+
+
+
+
+
+
+
+
